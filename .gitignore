@@ -1,2 +1,7 @@
-*demo*
+# *demo*: xóa tất cả các file có chữ demo
+# # là dòng chú thích có thể dùng ctrl + / để comment hoặc uncomment
+# ** vs * khác nhau ở chỗ ** sẽ tìm kiếm tất cả các thư mục con còn * chỉ tìm kiếm trong thư mục hiện tại
+# ví dụ: *.exe là xóa tất cả các file có đuôi .exe
+*.exe
+
 
