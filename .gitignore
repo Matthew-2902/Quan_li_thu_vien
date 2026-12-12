@@ -3,5 +3,6 @@
 # ** vs * khác nhau ở chỗ ** sẽ tìm kiếm tất cả các thư mục con còn * chỉ tìm kiếm trong thư mục hiện tại
 # ví dụ: *.exe là xóa tất cả các file có đuôi .exe
 *.exe
+/include/Table/demo3_githup/tabulate-master/
 
 
