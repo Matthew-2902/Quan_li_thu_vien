@@ -30,3 +30,23 @@ table.column(0).format().font_color(Color::yellow);// cột
 
 tổng số dòng của ô = số dòng chữ + padding_top + padding_bottom
 nếu có căng height từ trước thì nó sẽ dịch chuyển trong khung đó nếu tổng số padding_top+padding_bottom + só dòng chứ lớn hơn nó tự động chèn thêm.
+
+10. gộp hàng tạo bảng 
+    b1: tạo bảng title/ căn độ rộng thống nhất. độ rộng sẽ gồm thêm cơ số ký tự tự động chen vào để ngăn các cột. ví dụ: stt|tên|họ. thì số ô thêm tự động thêm vào là 2 thì trong title phải +2 vào độ rộng.
+    b2: ghi dữ liệu vào trong table. 
+    phải tự căn độ rộng cho từng cột sao tổng = độ rộng thống nhất.
+    b3: gộp title vào table qua 
+    main.add_row({title}).add_row({table}).hide_border();
+    để ẩn đường viền ngoài của bảng main.
+
+11. hiển thị tiếng việt.
+để cho output có tiếng việt
+#include<windows.h>
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+
+để cho bảng lưu đc tiếng việt.
+gọi    title.format().multi_byte_characters(true);
+        table.format().multi_byte_characters(true);
+        main.format().multi_byte_characters(true);
+cho tất cả các đối tượng.

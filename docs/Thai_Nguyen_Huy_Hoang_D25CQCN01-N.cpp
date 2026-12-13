@@ -1,7 +1,37 @@
+    // phong cách viết
+//-----------------------------------------------//
+// tổ chức file healder và inplementation
+// khi mà đi thi chuẩn bị sẵng số liệu trong file.
+//-----------------------------------------------//
+
+// cách tổ chức lưu trữ file
+//-----------------------------------------------//
+// Đầu sách và Danh mục sách//
+//------------------//
+// Đầu sách sẽ lưu với Danh mục sách thành 1 cụm
+// Đầu sách-(Danh mục sách), Đầu Sách-(Danh mục sách)
+// Đầu sách sẽ lưu có cả danh mục sách thành 1 đối tượng lưu 
+// thống nhất.
+// còn khi mà lấy ra ta lấy ra mỗi đầu sách vào phần nhập thông tin sách
+// sau đó tạo danh mục sách 
+// rồi nối Đầu sách với danh mục sách thông qua con trỏ Danh mục sách dms
+//------------------//
+
+// Thẻ độc giả và Danh sách mượn trả//
+//------------------//
+// Thẻ độc giả và Danh sách mượn trả sẽ lưu với nhau thành 1 cụm
+// Thẻ độc giả-(Danh sách mượn trả), Thẻ độc giả-(Danh sách mượn trả) lưu tuần tự. 
+// khi thêm vào thì đọc lại và thêm lại từ đầu Thẻ độc giả
+// Danh sách mượn trả sẽ đc tinh chỉnh lại rồi nối với thẻ độc giả qua con trỏ.
+//------------------//
+//-----------------------------------------------//
+
+
+
 // Đầu sách(DSTT):(Dau_Sach)(Danh sách đầu sách luôn tăng dần theo tên sách)
 // {danh sách tuyến tính là 1 mảng con trỏ}
 //------------------ Thuộc Tính -----------------//
-// - String,ISBN,Ten_Sach,Tac_Gia,The_Loai;
+// - String ISBN,Ten_Sach,Tac_Gia,The_Loai;
 // - int So_Trang,Nam_Xuat_Ban;
 // - Danh_Muc_Sach dms;(đối tuọng danh mục sách)
 // - int soluong,soluongmuon;
@@ -15,151 +45,6 @@
 //-----------------------------------------------//
 
 
-const int MAX_DAUSACH=10000;
-struct Nodell
-{
-    string data;
-    Nodell* next;
-    Nodell(string val):data(val)
-    {
-        next=nullptr;
-    }
-}
-struct setll{
-    Nodell*head=nullptr;
-    void push(string val)
-    {
-        if(head == nullptr)
-        {
-            head = new Node(val);
-            return ;
-        }
-        Nodell* current = head;
-        while(current!=nullptr)
-        {
-            if(current->data==val)
-            {return;}
-            if(current->next == nullptr)
-            {break;}
-            current=current->next;
-        }
-        current->next=new Nodell(val);
-    }
-    string pop()
-    {
-        if(head==nullptr)
-        {return"";}
-        string val=head->data;
-        Nodell*temp=head;
-        head=head->next;
-        delete temp;
-        return val;
-    }
-};
-struct Dau_Sach
-{
-    string ISBN,Ten_Sach,Tac_Gia,The_Loai;
-    int So_Trang,Nam_Xuat_Ban;
-    int soluongmuon=0;
-    Danh_Muc_Sach *head=nullptr;
-    Dau_Sach(string ISBN,string Ten_Sach,string Tac_Gia,
-             string The_Loai, int So_Trang,int Nam_Xuat_Ban):
-             ISBN(ISBN),Ten_Sach(Ten_Sach),Tac_Gia(Tac_Gia),
-             The_Loai(The_Loai),So_Trang(So_Trang),Nam_Xuat_Ban(Nam_Xuat_Ban)
-             {}
-    void in()
-    {
-        cout << "ISBN: " << ISBN << " | "
-     << "Ten sach: " << Ten_Sach << " | "
-     << "Tac gia: " << Tac_Gia << " | "
-     << "The loai: " << The_Loai << " | "
-     << "So trang: " << So_Trang << " | "
-     << "Nam XB: " << Nam_Xuat_Ban << endl;
-    }
-             
-};
-
-struct Danh_Sach_Dau_Sach
-{
-    Dau_Sach* node[MAX_DAUSACH];
-    int n=0;
-    setll theloai;
-    void push(string ISBN,string Ten_Sach,string Tac_Gia,
-             string The_Loai, int So_Trang,int Nam_Xuat_Ban)
-             {
-                theloai.push(The_Loai);
-                node[n++]=new Dau_Sach(ISBN,Ten_Sach,Tac_Gia,The_Loai,So_Trang,Nam_Xuat_Ban);
-             }
-    void sort()
-    {
-        int k=0;
-        for(int i=0;i<n;i++)
-        {
-            k=i;
-            for(int j=i;j<n;j++)
-            {
-                if(node[k]->Ten_Sach>node[j]->Ten_Sach) k=j;
-            }
-
-            Dau_Sach* temp=node[k];
-            node[k]=node[i];
-            node[i]=temp;
-        }
-    }
-    void inds()
-    {
-        // cout<<the loai;
-        for(Nodell* p=theloai.head;p!=nullptr;p=p->next)
-        {
-        for(int i=0;i<n;i++)
-        {
-            if(node[i]->The_Loai==p->data)
-            {
-                node[i]->in();
-            }
-        }
-        }
-    }
-    void find(string Ten_Sach)
-    {
-        int begin=0,end=n-1;
-        bool found=false;
-        while(begin<=end)
-        {
-            int giua=(begin+end)/2;
-            if(node[giua]->Ten_Sach==Ten_Sach)
-            {
-                node[giua]->in();
-                for(int i = 1; i <= 25; i++)
-                {
-                    if(giua - i >= 0 && node[giua - i]->Ten_Sach == Ten_Sach)
-                        node[giua - i]->in();
-
-                    if(giua + i < n && node[giua + i]->Ten_Sach == Ten_Sach)
-                        node[giua + i]->in();
-
-                    if(giua - i < 0 && giua + i >= n)
-                        break;
-                }
-                found=true;
-                break;
-            }
-            else if(node[giua]->Ten_Sach>Ten_Sach)
-            {
-                end=giua-1;
-            }
-            else
-            {
-                begin=giua+1;
-            }
-        }
-        if(!found)
-        {
-            cout<<"khong timt hay cuon sach nao co ten: "<<Ten_Sach<<endl;
-        }
-    }
-
-};
 
 // Danh Mục Sách(DSLKD):(Danh_Muc_Sach)
 //------------------ Thuộc Tính -----------------//
@@ -173,55 +58,7 @@ struct Danh_Sach_Dau_Sach
 // - Xóa. bất kỳ đâu.
 //-----------------------------------------------//
 
-enum TrangThai(CHO_MUON_DUOC,DA_CO_DOC_GIA_MUON,SACH_DA_THANH_LY);
 
-struct nodedms
-{
-    string Ma_Sach;
-    TrangThai trangthai;
-    string vitri;
-    nodedms* next;
-    nodedms(string Ma_Sach,TrangThai tt,string vitri):Ma_Sach(Ma_Sach),trangthai(tt),vitri(vitri),next(nullptr){}
-};
-
-struct Danh_Muc_Sach{
-    nodedms*head=nullptr;
-    ~Danh_Muc_Sach(){nodedms*p=head; 
-        if(head==nullptr) return;
-        while(true)
-    {
-        nodedms* del=p;
-        p=p->next;
-        delete del;
-        if(p==nullptr) break;
-    }
-    }
-    nodedms* find(string Ma_Sach)
-    {
-        for(nodedms* p;p!=nullptr;p=p->next)
-        if(Ma_Sach==p->Ma_Sach) return p;
-        return nullptr;
-    }
-    void push(string Ma_Sach,TrangThai tt,string vitri)
-    {
-        if(head==nullptr)
-        {
-            head=new nodedms(Ma_Sach,tt,vitri);
-        }
-        if(find(Ma_Sach)== nullptr) return;
-        nodedms*p=new nodedms(Ma_Sach,tt,vitri);
-        p->next=head;
-        head=p;
-    }
-    void change_trangthai(nodedms *ndms,TrangThai tt)
-    {
-        ndms->trangthai=tt;
-    } 
-    void change_vitri(nodedms* ndms,string vitri)
-    {
-        ndms->vitri=vitri;
-    }
-};
 
 // Danh sách thẻ độc giả(BST):
 //------------------ Thuộc Tính -----------------//
@@ -261,11 +98,28 @@ struct Danh_Muc_Sach{
 //-----------------------------------------------//
 
 
+//Thao tác với file//
+//-------------------//
+// có thể lưu nhiều file .bin data/docgia/dau_sach v.v
+// lưu dưới dạng file nhị phân
+// file docgia.bin, dau_sach.bin, danh_muc_sach.bin, muon_tra.bin
+// docgia lưu tuần tự.
+// dau sach lưu tuần tự.
+// danh mục sách lưu có vách ngăn chứ ko thể lưu tuần tự.
+// muon sách tương tự danh mục sách.
+//-------------------// 
 
+//Tương tác với giao diện
+//-------------------//
+//có nút bấm lưu. các thao tác xóa sửa đều chỉ là tạm thời. nếu ko bấm lưu thì sẽ ko lưu vào.
+//nên có 1 khung hỏi bạn có thật sự muốn xóa hay không, bạn đồng ý sửa vv.
+//-------------------//
 
+//Đối tượng bảng//
+//-------------//
 
-
-
+// đối tượng bắt phím//
+//-------------------//
 #include<iostream>
 using namespace std;
 
