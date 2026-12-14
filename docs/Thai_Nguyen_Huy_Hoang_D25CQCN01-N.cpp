@@ -101,7 +101,6 @@
 //Thao tác với file//
 //-------------------//
 // có thể lưu nhiều file .bin data/docgia/dau_sach v.v
-// lưu dưới dạng file nhị phân
 // file docgia.bin, dau_sach.bin, danh_muc_sach.bin, muon_tra.bin
 // docgia lưu tuần tự.
 // dau sach lưu tuần tự.
