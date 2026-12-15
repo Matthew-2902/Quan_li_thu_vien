@@ -4,7 +4,7 @@
 # ví dụ: *.exe là xóa tất cả các file có đuôi .exe
 # khi đã git push lên rồi thì muốn xóa 1 file phải
 # ví dụ git rm -r --cached include/Table/demo3_githup/tabulate-master rồi git add . / git commit -m / git push lại
-
+*.gch
 *.exe
 /include/Table/demo3_githup/tabulate-master/
 

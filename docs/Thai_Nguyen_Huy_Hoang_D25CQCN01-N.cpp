@@ -53,7 +53,7 @@
 // - String Vi_Tri;)
 // - Danh_Muc_Sach *Node;
 //--------------------Hành vi--------------------//
-// đánh mã sách tự động sao cho tìm thông tin sách theo mã sách nhanh nhất.( mã sách đc đánh theo viết tắt sách, thể loại, ... / có thể thêm thông tin để tìm kiếm viết 1 cái struct nx để sinh mã sách/ mã tuân thủ sắp xếp từ A-Z)
+// đánh mã sách tự động sao cho tìm thông tin sách theo mã sách nhanh nhất.( mã sách đc đánh theo viết tắt sách + ISBN + số thứ tự)
 // - Thêm 
 // - Xóa. bất kỳ đâu.
 //-----------------------------------------------//
@@ -111,10 +111,12 @@
 //Tương tác với giao diện
 //-------------------//
 //có nút bấm lưu. các thao tác xóa sửa đều chỉ là tạm thời. nếu ko bấm lưu thì sẽ ko lưu vào.
+//lưu ý khi bấm nút lưu tự động duyệt mọi độc giả và sách chưa đc trả nếu quá hạn thì khóa thẻ và đánh dấu quá hạn.
 //nên có 1 khung hỏi bạn có thật sự muốn xóa hay không, bạn đồng ý sửa vv.
 //-------------------//
 
 //Đối tượng bảng//
+// thư viện tabulate
 //-------------//
 
 // đối tượng bắt phím//
