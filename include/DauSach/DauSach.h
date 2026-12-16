@@ -63,13 +63,10 @@ struct Dau_Sach
     string Ma_Sach_coban;
 
     Dau_Sach(string ISBN,string Ten_Sach,string Tac_Gia,
-             string The_Loai, int So_Trang,int Nam_Xuat_Ban);
-    void in();
-    void nap_vao_table(table_Dau_Sach& tDS);// ch hoàn thành
-    //----------------------//
-    // tương tác với danh mục sách.
-	void danhapsoluongsach(int n,string vitri);
-
+             string The_Loai, int So_Trang,int Nam_Xuat_Ban,int soluong);// sau khi thêm đầu sách tự động tạo danh mục sách. mã sách đánh như quy chuẩn Tên viết tăt-ISBN-stt. nhớ cấp phát luôn dms.
+    // hàm testing
+    // void in();
+    //-----------//
 };
 
 struct Danh_Sach_Dau_Sach
@@ -79,19 +76,29 @@ struct Danh_Sach_Dau_Sach
     setll theloai;
 
     ~Danh_Sach_Dau_Sach();
+    bool delete_Dau_Sach(Dau_Sach*& ds);
+    bool delete_Dau_Sach(int stt);
     void sort();
     void push(string ISBN,string Ten_Sach,string Tac_Gia,
-             string The_Loai, int So_Trang,int Nam_Xuat_Ban);
-    void Nap_Danh_Sach_Dau_Sach_Vao_Table(table_Dau_Sach& tDS);
-    void Nhan_Lai_Danh_Sach_Tu_Table(table_Dau_Sach& tDS );
-    void nhaplientuc();
-
-    void inds();
-    void find(string Ten_Sach);
-
+             string The_Loai, int So_Trang,int Nam_Xuat_Ban,int soluong);
+    
+    Dau_Sach* get_ptr_Dau_Sach(int stt);
+    string get_ISBN(int stt);
+    string get_Ten_Sach(int stt);
+    string get_Tac_Gia(int stt);
+    string get_The_Loai(int stt);
+    string get_So_Trang(int stt);
+    string get_Nam_Xuat_Ban(int stt);
+    string get_soluong(int stt);
+    string get_soluongmuon(int stt);
+    Danh_Muc_Sach* get_ptr_Danh_Muc_Sach(int stt);
+    
+    void find(string timkiem,int*& p_int,int& n);
+    bool delete_Darray_find(int*& p_int);
 //---------------------- sửa đầu sách ----------------//
 //---------------------- đề ko yêu cầu --------------//
 };
+// Danh Sách Đầu Sách gồm các đôi tượng đc phép tương tác từ bên ngoài.
 
 #include "DauSach_impl.h"
 // Danh Mục Sách là struct duy nhất đc tương tác từ file khác
@@ -107,3 +114,31 @@ struct Danh_Sach_Dau_Sach
 // bool change_trangthai(nodedms* ; TrangThai) : thay đổi trạng thái
 // bool change_vitri(nodedms* ; string) : thay đổi vị trí
 // int get_soluong_detienkhiluu() : lấy số lượng sách đã được lưu
+//------------------------------------------------//
+
+// Các Hàm của Đầu Sách được phép tương tác.
+// Các Hàm của Đầu Sách được phép tương tác.
+// Danh Sách Đầu Sách là struct duy nhất đc tương tác từ file khác
+// cấm tương tác trực tiếp với các struct còn lại (Nodell, setll, Dau_Sach)
+//-----------------------------//
+// Tên đối tượng Danh_Sach_Dau_Sach
+// vd: Danh_Sach_Dau_Sach dsds;
+//-----------------------------//
+// Tên hàm và chức năng
+// void push(string ISBN, string Ten_Sach, string Tac_Gia, string The_Loai, int So_Trang, int Nam_Xuat_Ban, int soluong) : thêm 1 đầu sách mới (tự sinh danh mục sách và tự sắp xếp theo tên sách)
+// bool delete_Dau_Sach(Dau_Sach*& ds) : xóa 1 đầu sách (chỉ xóa được khi soluongmuon == 0), trả về true nếu xóa thành công, false nếu thất bại
+// bool delete_Dau_Sach(int stt) : xóa 1 đầu sách theo chỉ số stt (chỉ xóa được khi stt hợp lệ và soluongmuon == 0), trả về true nếu xóa thành công, false nếu thất bại
+// void sort() : sắp xếp danh sách đầu sách tăng dần theo tên sách
+// Dau_Sach* get_ptr_Dau_Sach(int stt) : lấy con trỏ đầu sách tại vị trí stt (trả về nullptr nếu stt không hợp lệ)
+// Danh_Muc_Sach* get_ptr_Danh_Muc_Sach(int stt) : lấy con trỏ danh mục sách của đầu sách tại vị trí stt (trả về nullptr nếu không hợp lệ)
+// string get_ISBN(int stt) : lấy mã ISBN tại vị trí stt (trả về "" nếu không hợp lệ)
+// string get_Ten_Sach(int stt) : lấy tên sách tại vị trí stt
+// string get_Tac_Gia(int stt) : lấy tác giả tại vị trí stt
+// string get_The_Loai(int stt) : lấy thể loại tại vị trí stt
+// string get_So_Trang(int stt) : lấy số trang (dạng string) tại vị trí stt
+// string get_Nam_Xuat_Ban(int stt) : lấy năm xuất bản (dạng string) tại vị trí stt
+// string get_soluong(int stt) : lấy tổng số lượng sách (dạng string) tại vị trí stt
+// string get_soluongmuon(int stt) : lấy số lượng sách đang mượn (dạng string) tại vị trí stt
+// void find(string timkiem, int*& p_int, int& n) : tìm kiếm đầu sách theo mã sách / tên sách / ISBN / thể loại; trả về mảng động chứa các chỉ số stt qua p_int và số lượng kết quả qua n
+// bool delete_Darray_find(int*& p_int) : giải phóng mảng động p_int sau khi dùng xong hàm find
+//------------------------------------------------//
