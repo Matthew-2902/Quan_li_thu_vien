@@ -95,6 +95,10 @@ struct Danh_Sach_Dau_Sach
     
     void find(string timkiem,int*& p_int,int& n);
     bool delete_Darray_find(int*& p_int);
+
+    // thêm mới có thể xóa khi sai.
+    void push_DSDS_to_table(table_Dau_Sach& tDS);
+    void GroupByCategory_to_table(table_Dau_Sach& tBGC);
 //---------------------- sửa đầu sách ----------------//
 //---------------------- đề ko yêu cầu --------------//
 };
