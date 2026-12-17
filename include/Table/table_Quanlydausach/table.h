@@ -1,13 +1,13 @@
 #pragma once
 #include "../tabulate.hpp"
-#include<vector>
+#include "ve.h"
 #include<string>
 using namespace tabulate;
 using namespace std;
 
 struct table_Dau_Sach
 {
-    vector<int> mangstt;
+    ve(int) mangstt;
     Table Dau_Sach;
     Table title,toolbar,data;
     void set_Dau_Sach();
