@@ -624,9 +624,10 @@ inline KeyEventData TableController::read_input_event()
                     return out;
                 }
             }
-            else if (me.dwEventFlags == 0 || me.dwEventFlags == DOUBLE_CLICK)
+            else if (me.dwEventFlags == 0 || (me.dwEventFlags & DOUBLE_CLICK) != 0)
             {
-                if (left_now && !prev_left_btn_down)
+                bool is_dbl = (me.dwEventFlags & DOUBLE_CLICK) != 0;
+                if (left_now && (!prev_left_btn_down || is_dbl))
                 {
                     prev_left_btn_down = true;
                     KeyEventData out;
@@ -634,6 +635,7 @@ inline KeyEventData TableController::read_input_event()
                     out.mouse_x = me.dwMousePosition.X;
                     out.mouse_y = me.dwMousePosition.Y;
                     out.left_button_down = true;
+                    out.is_double_click = is_dbl;
                     return out;
                 }
                 if (!left_now && prev_left_btn_down)
@@ -1406,12 +1408,12 @@ inline void TableController::render_viewport()
         }
     }
 
-// 1. Vẽ hộp danh sách tổ hợp phím hỗ trợ phía bên phải đầu bảng
+    // 1. Vẽ hộp danh sách tổ hợp phím hỗ trợ phía bên phải đầu bảng
     {
         static const char* const help_lines_utf8[6] = {
             "+-----------------------+",
             "|   PHÍM TẮT HỖ TRỢ     |",
-            "| Enter  : Sửa nội dung |",
+            "| Enter/BS: Sửa nội dung|",
             "| Ctrl+S : Lưu thay đổi |",
             "| Ctrl+F : Ô tìm kiếm   |",
             "+-----------------------+"
@@ -1723,6 +1725,7 @@ inline int TableController::ask_save_dialog()
         L"Save?",
         L"Save?",
         MB_YESNOCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST);
+    prev_left_btn_down = false;
 
     if (hHook != nullptr)
     {
@@ -1734,6 +1737,7 @@ inline int TableController::ask_save_dialog()
     if (res == IDNO) return 2;  // Xóa thay đổi
     return 0;                   // Hủy
 }
+
 inline bool TableController::ask_delete_dialog()
 {
     is_dragging_scrollbar = false;
@@ -1742,8 +1746,10 @@ inline bool TableController::ask_delete_dialog()
         L"X\u00F3a?",
         L"X\u00F3a?",
         MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+    prev_left_btn_down = false;
     return (res == IDYES); // Đổi thành MB_OKCANCEL và IDOK nếu thích nút OK/Cancel
 }
+
 inline void TableController::show_readonly_warning()
 {
     is_dragging_scrollbar = false;
@@ -1752,6 +1758,7 @@ inline void TableController::show_readonly_warning()
         L"C\u1EA5m S\u1EEDa ISBN v\u00E0 T\u00EAn S\u00E1ch",
         L"Th\u00F4ng b\u00E1o",
         MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+    prev_left_btn_down = false;
 }
 
 inline void TableController::show_dms_table(table_Dau_Sach& tb)
@@ -1767,6 +1774,7 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
             L"Kh\u00F4ng t\u00ECm th\u1EA5y Danh M\u1EE5c S\u00E1ch!",
             L"Th\u00F4ng b\u00E1o",
             MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+        prev_left_btn_down = false;
         focus_current_cell(tb, true);
         return;
     }
@@ -2139,59 +2147,114 @@ inline bool TableController::show_category_dropdown(table_Dau_Sach& tb, TableAct
 
     bool exit_table = false;
     bool jump_search = false;
+    int last_clicked_opt = -1;
     while (true)
     {
-        KeyEventData ev = read_key_event();
+        KeyEventData ev = read_input_event();
 
-        if (tc_is_ctrl_s(ev))
+        if (ev.type == InputEventType::Key)
         {
-            int choice = ask_save_dialog();
-            if (choice == 1)
+            if (tc_is_ctrl_s(ev))
+            {
+                int choice = ask_save_dialog();
+                if (choice == 1)
+                {
+                    set_cursor_visible(false);
+                    render_viewport();
+                    out_action = TableAction::Save;
+                    exit_table = true;
+                    break;
+                }
+                if (choice == 2)
+                {
+                    discard_changes(tb);
+                    exit_table = false;
+                    break;
+                }
+                render_menu();
+                continue;
+            }
+            if (tc_is_ctrl_f(ev))
+            {
+                jump_search = true;
+                break;
+            }
+            if (ev.vk_code == VK_UP)
+            {
+                selected_idx = (selected_idx - 1 + option_count) % option_count;
+                last_clicked_opt = -1;
+                render_menu();
+            }
+            else if (ev.vk_code == VK_DOWN)
+            {
+                selected_idx = (selected_idx + 1) % option_count;
+                last_clicked_opt = -1;
+                render_menu();
+            }
+            else if (ev.vk_code == VK_RETURN || ev.unicode_char == L'\r' || ev.unicode_char == L'\n')
             {
                 set_cursor_visible(false);
                 render_viewport();
-                out_action = TableAction::Save;
+                if (selected_idx == 0)
+                    out_action = TableAction::SortByName;
+                else if (selected_idx == 1)
+                    out_action = TableAction::GroupByCategory;
+                else
+                    out_action = TableAction::Top10MostBorrowedBooks;
                 exit_table = true;
                 break;
             }
-            if (choice == 2)
+            else if (ev.vk_code == VK_ESCAPE)
             {
-                discard_changes(tb);
+                focus_current_cell(tb, true);
                 exit_table = false;
                 break;
             }
-            render_menu();
-            continue;
         }
-        if (tc_is_ctrl_f(ev))
+        else if (ev.type == InputEventType::MouseLeftDown)
         {
-            jump_search = true;
-            break;
+            bool inside_box = (ev.mouse_x >= box_left_x && ev.mouse_x < box_left_x + draw_w &&
+                               ev.mouse_y >= top_y && ev.mouse_y < top_y + draw_h);
+            if (!inside_box)
+            {
+                focus_current_cell(tb, true);
+                exit_table = false;
+                break;
+            }
+
+            int rel_menu_y = ev.mouse_y - top_y;
+            if (rel_menu_y % 2 == 1)
+            {
+                int clicked_opt = rel_menu_y / 2;
+                if (clicked_opt >= 0 && clicked_opt < option_count)
+                {
+                    if (clicked_opt != selected_idx || clicked_opt != last_clicked_opt)
+                    {
+                        selected_idx = clicked_opt;
+                        last_clicked_opt = clicked_opt;
+                        render_menu();
+                    }
+                    else
+                    {
+                        set_cursor_visible(false);
+                        render_viewport();
+                        if (selected_idx == 0)
+                            out_action = TableAction::SortByName;
+                        else if (selected_idx == 1)
+                            out_action = TableAction::GroupByCategory;
+                        else
+                            out_action = TableAction::Top10MostBorrowedBooks;
+                        exit_table = true;
+                        break;
+                    }
+                }
+            }
         }
-        if (ev.vk_code == VK_UP)
+        else if (ev.type == InputEventType::MouseLeftUp)
         {
-            selected_idx = (selected_idx - 1 + option_count) % option_count;
-            render_menu();
+            is_dragging_scrollbar = false;
         }
-        else if (ev.vk_code == VK_DOWN)
-        {
-            selected_idx = (selected_idx + 1) % option_count;
-            render_menu();
-        }
-        else if (ev.vk_code == VK_RETURN || ev.unicode_char == L'\r' || ev.unicode_char == L'\n')
-        {
-            set_cursor_visible(false);
-            render_viewport();
-            if (selected_idx == 0)
-                out_action = TableAction::SortByName;
-            else if (selected_idx == 1)
-                out_action = TableAction::GroupByCategory;
-            else
-                out_action = TableAction::Top10MostBorrowedBooks;
-            exit_table = true;
-            break;
-        }
-        else if (ev.vk_code == VK_ESCAPE)
+        else if (ev.type == InputEventType::Resize)
         {
             focus_current_cell(tb, true);
             exit_table = false;
@@ -2264,8 +2327,8 @@ inline bool TableController::edit_current_cell(table_Dau_Sach& tb, TableAction& 
         cursor_idx = static_cast<int>(w_val.size());
     }
 
-    int safe_w = (content_w > 0) ? content_w : 120;
     auto draw_edit_state = [&]() {
+        int safe_w = (content_w > 0) ? content_w : 120;
         if (row_h > 1)
         {
             std::wstring blank_line(static_cast<std::size_t>(max_len), L' ');
@@ -2322,7 +2385,81 @@ inline bool TableController::edit_current_cell(table_Dau_Sach& tb, TableAction& 
 
     while (true)
     {
-        KeyEventData ev = read_key_event();
+        KeyEventData ev = read_input_event();
+
+        if (ev.type == InputEventType::MouseLeftDown)
+        {
+            if (is_search_box)
+            {
+                int rel_x = ev.mouse_x - viewport_left_x;
+                int rel_y = ev.mouse_y - viewport_top_y;
+
+                if (need_scrollbar() && rel_x == view_w - 1 && rel_y >= 0 && rel_y < view_h)
+                {
+                    continue;
+                }
+
+                int hit_r = -1;
+                int hit_c = -1;
+                bool hit = hit_test_cell(tb, rel_x, rel_y, hit_r, hit_c);
+
+                // Click lại vào chính ô Tìm Kiếm thì vẫn giữ chế độ nhập
+                if (hit && hit_r == 0 && hit_c == 0)
+                {
+                    continue;
+                }
+
+                // Click sang ô khác hoặc ra ngoài ô Tìm Kiếm -> xử lý như Enter
+                last_click_row = -1;
+                last_click_col = -1;
+                std::string final_utf8 = wstring_to_utf8(w_val);
+                if (final_utf8.find_first_not_of(" \t\r\n") == std::string::npos)
+                {
+                    if (hit)
+                    {
+                        cur_row = hit_r;
+                        cur_col = hit_c;
+                        last_click_row = hit_r;
+                        last_click_col = hit_c;
+                        last_click_tick = GetTickCount();
+                    }
+                    else
+                    {
+                        int hit_btn = hit_test_row_buttons(rel_x, rel_y);
+                        if (hit_btn >= 0) cur_col = total_data_cols + hit_btn;
+                    }
+                    focus_current_cell(tb, true);
+                    return false;
+                }
+                timkiem = final_utf8;
+                out_action = TableAction::Search;
+                return true;
+            }
+            continue;
+        }
+
+        if (ev.type == InputEventType::MouseLeftUp)
+        {
+            is_dragging_scrollbar = false;
+            continue;
+        }
+
+        if (ev.type == InputEventType::Resize)
+        {
+            focus_current_cell(tb, true);
+            if (!get_cell_bounds(cur_row, cur_col, line_idx, row_h, text_start_x, max_len) ||
+                line_idx < 0 || line_idx >= static_cast<int>(line_visual_start.size()))
+            {
+                return false;
+            }
+            draw_edit_state();
+            continue;
+        }
+
+        if (ev.type != InputEventType::Key)
+        {
+            continue;
+        }
 
         if (tc_is_ctrl_s(ev))
         {
@@ -2359,7 +2496,7 @@ inline bool TableController::edit_current_cell(table_Dau_Sach& tb, TableAction& 
         }
 
         if (ev.vk_code == VK_RETURN || ev.unicode_char == L'\r' || ev.unicode_char == L'\n')
-            {
+        {
             std::string final_utf8 = wstring_to_utf8(w_val);
             if (is_search_box)
             {
@@ -2448,6 +2585,8 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
 
     if (tc_is_ctrl_s(ev))
     {
+        last_click_row = -1;
+        last_click_col = -1;
         int choice = ask_save_dialog();
         if (choice == 1)
         {
@@ -2465,6 +2604,8 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
 
     if (tc_is_ctrl_f(ev))
     {
+        last_click_row = -1;
+        last_click_col = -1;
         cur_row = 0;
         cur_col = 0;
         focus_current_cell(tb, true);
@@ -2473,6 +2614,8 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
 
     if (ev.vk_code == VK_UP)
     {
+        last_click_row = -1;
+        last_click_col = -1;
         if (cur_row > 1)
         {
             cur_row--;
@@ -2488,6 +2631,8 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
 
     if (ev.vk_code == VK_DOWN)
     {
+        last_click_row = -1;
+        last_click_col = -1;
         if (cur_row == 0 && total_rows > 1)
         {
             cur_row = 1;
@@ -2502,6 +2647,8 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
 
     if (ev.vk_code == VK_LEFT)
     {
+        last_click_row = -1;
+        last_click_col = -1;
         if (cur_col > 0)
         {
             cur_col--;
@@ -2512,6 +2659,8 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
 
     if (ev.vk_code == VK_RIGHT)
     {
+        last_click_row = -1;
+        last_click_col = -1;
         // Hàng dữ liệu: 0..5 (dữ liệu), 6 (Xóa), 7 (Thêm), 8 (DMS)
         int max_col = (cur_row == 0) ? 1 : (total_data_cols + 2);
         if (cur_col < max_col)
@@ -2522,8 +2671,13 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
         return false;
     }
 
-    if (ev.vk_code == VK_RETURN || ev.unicode_char == L'\r' || ev.unicode_char == L'\n')
+    bool is_enter = (ev.vk_code == VK_RETURN || ev.unicode_char == L'\r' || ev.unicode_char == L'\n');
+    bool is_back = (ev.vk_code == VK_BACK || ev.unicode_char == L'\b');
+
+    if (is_enter || is_back)
     {
+        last_click_row = -1;
+        last_click_col = -1;
         if (cur_row == 0 && cur_col == 1)
         {
             return show_category_dropdown(tb, out_action);
@@ -2536,7 +2690,7 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
                 focus_current_cell(tb, false);
                 return false;
             }
-            if (cur_col == 6) // Xóa
+            if (is_enter && cur_col == 6) // Xóa
             {
                 if (ask_delete_dialog())
                 {
@@ -2547,14 +2701,18 @@ inline bool TableController::handle_key_event(table_Dau_Sach& tb, const KeyEvent
                 focus_current_cell(tb, true);
                 return false;
             }
-            if (cur_col == 7) // Thêm
+            if (is_enter && cur_col == 7) // Thêm
             {
                 out_action = TableAction::Add_DS;
                 return true;
             }
-            if (cur_col == 8) // DMS
+            if (is_enter && cur_col == 8) // DMS
             {
                 show_dms_table(tb);
+                return false;
+            }
+            if (is_back && cur_col >= total_data_cols) // Chặn Backspace khi đứng ở 3 nút Xóa/Thêm/DMS
+            {
                 return false;
             }
         }
@@ -2604,6 +2762,8 @@ inline bool TableController::handle_input(table_Dau_Sach& tb, TableAction& out_a
         // 1. Click thanh cuộn dọc
         if (need_scrollbar() && rel_x == view_w - 1 && rel_y >= 0 && rel_y < view_h)
         {
+            last_click_row = -1;
+            last_click_col = -1;
             if (rel_y == 0)
             {
                 scroll_viewport_to(tb, scroll_y - 1);
@@ -2624,6 +2784,8 @@ inline bool TableController::handle_input(table_Dau_Sach& tb, TableAction& out_a
         int hit_btn = hit_test_row_buttons(rel_x, rel_y);
         if (hit_btn >= 0)
         {
+            last_click_row = -1;
+            last_click_col = -1;
             cur_col = total_data_cols + hit_btn;
             focus_current_cell(tb, true);
             if (hit_btn == 0) // Xóa
@@ -2654,9 +2816,48 @@ inline bool TableController::handle_input(table_Dau_Sach& tb, TableAction& out_a
         int hit_col = -1;
         if (hit_test_cell(tb, rel_x, rel_y, hit_row, hit_col))
         {
+            DWORD now = GetTickCount();
+            bool was_selected = (cur_row == hit_row && cur_col == hit_col);
+            bool is_same_last = (last_click_row == hit_row && last_click_col == hit_col);
+            bool is_dbl_click = ev.is_double_click ||
+                                (is_same_last && (now - last_click_tick) <= GetDoubleClickTime());
+
             cur_row = hit_row;
             cur_col = hit_col;
+
+            // Ô Cách Hiển Thị: không cho nhập, click lần 2 (nhanh hay chậm) khi đã chọn sẽ mở bảng chọn
+            if (hit_row == 0 && hit_col == 1)
+            {
+                if (was_selected)
+                {
+                    last_click_row = -1;
+                    last_click_col = -1;
+                    return show_category_dropdown(tb, out_action);
+                }
+                last_click_row = hit_row;
+                last_click_col = hit_col;
+                last_click_tick = now;
+                focus_current_cell(tb, false);
+                return false;
+            }
+
+            // Ô Tìm Kiếm & các ô dữ liệu: đã chọn rồi + double click -> vào như Enter
+            if (was_selected && is_dbl_click)
+            {
+                last_click_row = -1;
+                last_click_col = -1;
+                return edit_current_cell(tb, out_action);
+            }
+
+            last_click_row = hit_row;
+            last_click_col = hit_col;
+            last_click_tick = now;
             focus_current_cell(tb, false);
+        }
+        else
+        {
+            last_click_row = -1;
+            last_click_col = -1;
         }
         return false;
     }
@@ -2715,6 +2916,9 @@ inline TableAction TableController::run(table_Dau_Sach& original_tb)
     goc_rows.clear();
     is_dragging_scrollbar = false;
     prev_left_btn_down = false;
+    last_click_row = -1;
+    last_click_col = -1;
+    last_click_tick = 0;
     last_drawn_row = -1;
     last_drawn_col = -1;
 

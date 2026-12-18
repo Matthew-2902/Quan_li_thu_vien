@@ -153,10 +153,84 @@ int nhap_so_nguyen(const string& nhan, int min_val, int max_val)
     }
 }
 
+// Đọc 1 dòng từ console, bắt phím ESC tức thì (trả về false nếu nhấn ESC)
+    bool nhap_dong_co_esc(const string& nhan, string& out)
+    {
+        HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        cout << nhan << flush;
+
+        wstring ws;
+        INPUT_RECORD ir;
+        DWORD read = 0, written = 0;
+        while (true)
+        {
+            if (!ReadConsoleInputW(hIn, &ir, 1, &read) || read == 0) continue;
+            if (ir.EventType != KEY_EVENT || !ir.Event.KeyEvent.bKeyDown) continue;
+
+            WORD vk = ir.Event.KeyEvent.wVirtualKeyCode;
+            wchar_t ch = ir.Event.KeyEvent.uChar.UnicodeChar;
+            bool ctrl = (ir.Event.KeyEvent.dwControlKeyState & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
+
+            if (vk == VK_ESCAPE) { cout << "\n"; return false; }
+            if (vk == VK_RETURN || ch == L'\r' || ch == L'\n') { cout << "\n"; break; }
+            if (vk == VK_BACK || ch == L'\b')
+            {
+                if (!ws.empty())
+                {
+                    ws.pop_back();
+                    WriteConsoleW(hOut, L"\b \b", 3, &written, nullptr);
+                }
+            }
+            else if (!ctrl && ch >= 32 && ch != 127)
+            {
+                ws.push_back(ch);
+                WriteConsoleW(hOut, &ch, 1, &written, nullptr);
+            }
+        }
+
+        out.clear();
+        ixnt len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), (int)ws.size(), nullptr, 0, nullptr, nullptr);
+        if (len > 0)
+        {
+            out.resize(len);
+            WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), (int)ws.size(), &out[0], len, nullptr, nullptr);
+        }
+        return true;
+    }
+
+// Hỏi nhập 1 chuỗi bắt buộc khác rỗng (trả về false nếu nhấn ESC)
+    bool nhap_chuoi_bat_buoc(const string& nhan, string& out)
+    {
+        while (true)
+        {
+            if (!nhap_dong_co_esc(nhan, out)) return false;
+            out = chuan_hoa_chuoi(out);
+            if (!out.empty()) return true;
+            cout << "  -> Khong duoc de trong, vui long nhap lai!\n";
+        }
+    }
+
+// Hỏi nhập 1 số nguyên trong khoảng [min_val, max_val] (trả về false nếu nhấn ESC)
+    bool nhap_so_nguyen(const string& nhan, int min_val, int max_val, int& out)
+    {
+        string line;
+        while (true)
+        {
+            if (!nhap_dong_co_esc(nhan, line)) return false;
+            if (chuyen_sang_int(line, out) && out >= min_val && out <= max_val)
+            {
+                return true;
+            }
+            cout << "  -> Gia tri khong hop le (" << min_val << " - " << max_val << "), nhap lai!\n";
+        }
+    }
+
 // Quy trình nhập thêm đầu sách mới (Case Add_DS)
-void nhap_them_dau_sach()
+bool nhap_them_dau_sach()
 {
     HANDLE hIn = GetStdHandle(STD_INPUT_HANDLE);
+    bool da_them = false;
 
     while (true)
     {
@@ -177,44 +251,32 @@ void nhap_them_dau_sach()
         }
 
         FlushConsoleInputBuffer(hIn);
-        cout << "=== THEM DAU SACH MOI ===\n";
+        cout << "=== THEM DAU SACH MOI (ESC de huy) ===\n";
 
         string isbn;
+        bool huy = false;
         while (true)
         {
-            cout << "Nhap ISBN: ";
-            if (!getline(cin, isbn))
-            {
-                cin.clear();
-                continue;
-            }
+            if (!nhap_dong_co_esc("Nhap ISBN: ", isbn)) { huy = true; break; }
             isbn = chuan_hoa_isbn(isbn);
-            if (isbn.empty())
-            {
-                cout << "  -> ISBN khong duoc de trong!\n";
-                continue;
-            }
-            if (isbn.find('-') != string::npos)
-            {
-                cout << "  -> ISBN khong duoc chua dau '-'!\n";
-                continue;
-            }
-            if (trung_isbn(isbn))
-            {
-                cout << "  -> ISBN nay da ton tai trong thu vien!\n";
-                continue;
-            }
+            if (isbn.empty()) { cout << "  -> ISBN khong duoc de trong!\n"; continue; }
+            if (isbn.find('-') != string::npos) { cout << "  -> ISBN khong duoc chua dau '-'!\n"; continue; }
+            if (trung_isbn(isbn)) { cout << "  -> ISBN nay da ton tai trong thu vien!\n"; continue; }
             break;
         }
+        if (huy) break;
 
-        string ten_sach = nhap_chuoi_bat_buoc("Nhap Ten Sach: ");
-        string tac_gia  = nhap_chuoi_bat_buoc("Nhap Tac Gia: ");
-        string the_loai = nhap_chuoi_bat_buoc("Nhap The Loai: ");
-        int so_trang    = nhap_so_nguyen("Nhap So Trang: ", 1, 100000);
-        int nam_xb      = nhap_so_nguyen("Nhap Nam Xuat Ban: ", 1, 2026);
-        int so_luong    = nhap_so_nguyen("Nhap So Luong ban sao: ", 1, 10000);
+        string ten_sach, tac_gia, the_loai;
+        int so_trang = 0, nam_xb = 0, so_luong = 0;
+        if (!nhap_chuoi_bat_buoc("Nhap Ten Sach: ", ten_sach)) break;
+        if (!nhap_chuoi_bat_buoc("Nhap Tac Gia: ", tac_gia)) break;
+        if (!nhap_chuoi_bat_buoc("Nhap The Loai: ", the_loai)) break;
+        if (!nhap_so_nguyen("Nhap So Trang: ", 1, 100000, so_trang)) break;
+        if (!nhap_so_nguyen("Nhap Nam Xuat Ban: ", 1, 2026, nam_xb)) break;
+        if (!nhap_so_nguyen("Nhap So Luong ban sao: ", 1, 10000, so_luong)) break;
 
         Dau_Sach_Thu_Vien.push(isbn, ten_sach, tac_gia, the_loai, so_trang, nam_xb, so_luong);
+        da_them = true;
         cout << "\n-> Da them thanh cong dau sach: " << ten_sach << " (" << isbn << ")\n";
         cout << "Ban co muon nhap them dau sach nua khong? [Enter]: Nhap tiep | [ESC]: Thoat\n";
 
@@ -222,9 +284,10 @@ void nhap_them_dau_sach()
         {
             break;
         }
-        }
-        system("cls");
     }
+    system("cls");
+    return da_them;
+}
     #pragma endregion
 void Danh_Sach_Dau_Sach::push_DSDS_to_table(table_Dau_Sach& tDS)
 {
@@ -362,94 +425,7 @@ void Man_Hinh_QuanLyDauSach()
     // Kiểm soát table và Dau_Sach.
     table_Dau_Sach tDS;
     Dau_Sach_Thu_Vien.push_DSDS_to_table(tDS);
-    #pragma region test
-// --- Test search: thể loại, không thấy (p == nullptr), mã sách ---
-//     table_Dau_Sach ftDS;
-//     push_search_DSDS_to_table(ftDS, "goro");
-//     cout << "\n=== SEARCH: goro (5 cuon) ===\n" << ftDS.Dau_Sach;
 
-//     table_Dau_Sach ftDS_rong;
-//     push_search_DSDS_to_table(ftDS_rong, "khongtontai");
-//     cout << "\n=== SEARCH: khong thay (rong, khong crash) ===\n" << ftDS_rong.Dau_Sach;
-
-//     table_Dau_Sach ftDS_ma;
-//     push_search_DSDS_to_table(ftDS_ma, "HPJ-BN12-00");
-//     cout << "\n=== SEARCH: ma sach HPJ-BN12-00 (1 cuon) ===\n" << ftDS_ma.Dau_Sach;
-
-//     // --- Test Top 10: gán tạm lượt mượn cho 12/21 cuốn để có lọc + loại bớt ---
-//     int fake_muon[12] = {3, 15, 7, 20, 1, 9, 12, 4, 18, 6, 11, 8};
-//     for (int i = 0; i < 12; i++)
-//     {
-//         Dau_Sach_Thu_Vien.node[i]->soluongmuon = fake_muon[i];
-//     }
-
-//     Top10MostBorrowedBooks(Top10);
-//     table_Dau_Sach tTop10;
-//     Top10.push_DSDS_to_table(tTop10);
-//     cout << "\n=== TOP 10 LAN 1 ===\n" << tTop10.Dau_Sach;
-//     for (int i = 0; i < Top10.n; i++)
-//     {
-//         cout << i + 1 << ". " << Top10.get_Ten_Sach(i)
-//              << " | muon: " << Top10.get_soluongmuon(i) << "\n";
-//     }
-
-//     // --- Test gọi lại Top 10 lần 2: kiểm tra dọn dữ liệu cũ ---
-//     Dau_Sach_Thu_Vien.node[0]->soluongmuon = 50;
-//     Top10MostBorrowedBooks(Top10);
-//     cout << "\n=== TOP 10 LAN 2 ===\n"
-//          << "n = " << Top10.n
-//          << " | #1: " << Top10.get_Ten_Sach(0)
-//          << " | muon: " << Top10.get_soluongmuon(0) << "\n";
-
-
-    
-// //-----------------------------------//    
-// // --- Test gọi lại lần 2 trên bảng mới (đảm bảo theloai không bị pop mất) ---
-//     table_Dau_Sach tBGC_lan2;
-//     Dau_Sach_Thu_Vien.GroupByCategory_to_table(tBGC_lan2);
-//     cout << "\n=== GROUP BY CATEGORY LAN 2 (van du 5 cuon) ===\n" << tBGC_lan2.Dau_Sach;
-
-//     // --- Test đúng 1 cuốn (n == 1) ---
-//     Danh_Sach_Dau_Sach ds1Cuon;
-//     ds1Cuon.push("O01", "Only Book", "Tac Gia", "Solo", 150, 2026, 2);
-//     table_Dau_Sach tBGC_1;
-//     ds1Cuon.GroupByCategory_to_table(tBGC_1);
-//     cout << "\n=== GROUP BY CATEGORY (1 cuon - Only Book) ===\n" << tBGC_1.Dau_Sach;
-
-//     // --- Test xóa cuốn đại diện đầu + thêm trùng thể loại + hoa/thường ---
-//     Danh_Sach_Dau_Sach dsTestEdge;
-//     dsTestEdge.push("E01", "Aaa", "TG1", "Cat1", 100, 2020, 1);
-//     dsTestEdge.push("E02", "Bbb", "TG2", "Cat1", 110, 2021, 1);
-//     dsTestEdge.push("E03", "Zzz", "TG3", "Cat2", 120, 2022, 1);
-
-//     table_Dau_Sach tEdge1;
-//     dsTestEdge.GroupByCategory_to_table(tEdge1);
-//     cout << "\n=== EDGE 1 (2 dong: Aaa, Zzz) ===\n" << tEdge1.Dau_Sach;
-
-//     dsTestEdge.delete_Dau_Sach(0); // xóa Aaa
-//     table_Dau_Sach tEdge2;
-//     dsTestEdge.GroupByCategory_to_table(tEdge2);
-//     cout << "\n=== EDGE 2 (2 dong: Bbb, Zzz) ===\n" << tEdge2.Dau_Sach;
-
-//     dsTestEdge.push("E04", "Ccc", "TG4", "Cat2", 130, 2023, 1); // trùng Cat2, xếp trước Zzz
-//     dsTestEdge.push("E05", "Ddd", "TG5", "cat2", 140, 2024, 1); // khác hoa/thường
-//     table_Dau_Sach tEdge3;
-//     dsTestEdge.GroupByCategory_to_table(tEdge3);
-//     cout << "\n=== EDGE 3 (3 dong: Bbb/Cat1, Ccc/Cat2, Ddd/cat2) ===\n" << tEdge3.Dau_Sach;
-
-//     // --- Test chạy GroupByCategory trên Top10 (chứng minh không dính cứng biến toàn cục) ---
-//     table_Dau_Sach tTop10_BGC;
-//     Top10.GroupByCategory_to_table(tTop10_BGC);
-//     cout << "\n=== GROUP BY CATEGORY TREN TOP 10 (5 cuon) ===\n" << tTop10_BGC.Dau_Sach;
-
-//     // --- Kiểm tra danh sách theloai còn nguyên sau 2 lần gọi ---
-//     cout << "\n=== THE LOAI TRONG Dau_Sach_Thu_Vien ===\n";
-//     for (Nodell* pCheck = Dau_Sach_Thu_Vien.theloai.head; pCheck != nullptr; pCheck = pCheck->next)
-//     {
-//         cout << "- " << pCheck->data << "\n";
-//     }
-//-----------------------------------//
-    #pragma endregion
   
     TableController ctrl;
     // 0: Mặc định (Theo Thứ Tự Tên), 1: Search, 2: GroupByCategory, 3: Top10
@@ -578,8 +554,8 @@ void Man_Hinh_QuanLyDauSach()
             che_do = 0;
             break;
         case TableAction::Add_DS:
-            nhap_them_dau_sach();
-            che_do = 0; // Quay về bảng đầy đủ để thấy ngay đầu sách vừa thêm
+            if (nhap_them_dau_sach())
+                che_do = 0; // Quay về bảng đầy đủ để thấy ngay đầu sách vừa thêm
             break;
 
         case TableAction::Back:

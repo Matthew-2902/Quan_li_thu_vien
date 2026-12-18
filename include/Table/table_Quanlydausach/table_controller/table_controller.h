@@ -162,6 +162,7 @@ struct KeyEventData
     int mouse_y = 0;
     int wheel_delta = 0;
     bool left_button_down = false;
+    bool is_double_click = false;
 };
 
 struct TableController
@@ -188,6 +189,9 @@ struct TableController
     int total_visual_rows = 0;
     bool is_dragging_scrollbar = false;
     bool prev_left_btn_down = false;
+    int last_click_row = -1;      // <-- THÊM 3 dòng này
+    int last_click_col = -1;      // <--
+    DWORD last_click_tick = 0;    // <--
     WORD default_attr = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE;
 
     // cur_row = 0: hàng toolbar (col 0: Tìm kiếm, col 1: Các Thể Loại / Cách hiển thị)
