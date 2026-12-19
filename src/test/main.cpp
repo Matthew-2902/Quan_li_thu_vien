@@ -190,7 +190,7 @@ int nhap_so_nguyen(const string& nhan, int min_val, int max_val)
         }
 
         out.clear();
-        ixnt len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), (int)ws.size(), nullptr, 0, nullptr, nullptr);
+        int len = WideCharToMultiByte(CP_UTF8, 0, ws.c_str(), (int)ws.size(), nullptr, 0, nullptr, nullptr);
         if (len > 0)
         {
             out.resize(len);

@@ -1769,6 +1769,7 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
     Danh_Muc_Sach* dms = Dau_Sach_Thu_Vien.get_ptr_Danh_Muc_Sach(stt);
     if (dms == nullptr)
     {
+        is_dragging_scrollbar = false;
         MessageBoxW(
             GetConsoleWindow(),
             L"Kh\u00F4ng t\u00ECm th\u1EA5y Danh M\u1EE5c S\u00E1ch!",
@@ -1802,7 +1803,7 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
 
     int w0 = tc_max(14, static_cast<int>(h_ma.size()));
     int w1 = tc_max(20, static_cast<int>(h_tt.size()));
-    int w2 = tc_max(14, static_cast<int>(h_vt.size()));
+    int w2 = tc_max(18, static_cast<int>(h_vt.size()));
 
     for (int i = 0; i < n_nodes; ++i)
     {
@@ -1838,6 +1839,10 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
         if (box_w > max_avail_w) box_w = max_avail_w;
     }
 
+    int bar_x[4] = {0, w0 + 3, w0 + w1 + 6, tc_min(box_w - 1, w0 + w1 + w2 + 9)};
+    int col_x[3] = {2, w0 + 5, w0 + w1 + 8};
+    int col_w[3] = {w0, w1, tc_max(1, tc_min(w2, bar_x[3] - col_x[2] - 1))};
+
     int inner_total_w = box_w - 2;
     int display_rows = (n_nodes > 0) ? n_nodes : 1;
     // Cấu trúc: 5 dòng đầu (viền + tiêu đề + viền + header + viền) + display_rows*2 dòng dữ liệu + 2 dòng footer (hướng dẫn + viền)
@@ -1855,8 +1860,11 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
                              " (" + Dau_Sach_Thu_Vien.get_ISBN(stt) + ") - " +
                              std::to_string(n_nodes) + " bản";
     std::wstring w_title = tc_fit_wstring(utf8_to_wstring(title_utf8), inner_total_w - 2);
-    std::wstring w_footer = tc_fit_wstring(
-        utf8_to_wstring("[Lên/Xuống/Cuộn chuột] Cuộn   [ESC/Enter] Đóng"),
+    std::wstring w_footer_nav = tc_fit_wstring(
+        utf8_to_wstring("[↑↓←→] Chọn ô  [Enter/DblClick] Đổi TT/Sửa VT  [ESC] Đóng"),
+        inner_total_w - 2);
+    std::wstring w_footer_edit = tc_fit_wstring(
+        utf8_to_wstring("[Nhập Vị Trí]  [Enter] Lưu  [ESC] Hủy sửa"),
         inner_total_w - 2);
 
     std::wstring border_full = L"+" + std::wstring(static_cast<std::size_t>(inner_total_w), L'-') + L"+";
@@ -1864,18 +1872,46 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
                                L"+" + std::wstring(static_cast<std::size_t>(w1 + 2), L'-') +
                                L"+" + std::wstring(static_cast<std::size_t>(w2 + 2), L'-') + L"+";
 
-    WORD bg_bits = static_cast<WORD>(default_attr & 0xF0);
+    WORD bg_bits     = static_cast<WORD>(default_attr & 0xF0);
     WORD border_attr = static_cast<WORD>((FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY) | bg_bits);
     WORD title_attr  = static_cast<WORD>((FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY) | bg_bits);
     WORD head_attr   = static_cast<WORD>((FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY) | bg_bits);
     WORD text_attr   = static_cast<WORD>((FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE) | bg_bits);
     WORD foot_attr   = static_cast<WORD>((FOREGROUND_GREEN | FOREGROUND_INTENSITY) | bg_bits);
+    WORD tt_ok_attr  = static_cast<WORD>((FOREGROUND_GREEN | FOREGROUND_INTENSITY) | bg_bits);
+    WORD tt_br_attr  = static_cast<WORD>((FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY) | bg_bits);
+    WORD tt_tl_attr  = static_cast<WORD>((FOREGROUND_RED | FOREGROUND_INTENSITY) | bg_bits);
+    WORD sel_attr    = static_cast<WORD>(BACKGROUND_BLUE | FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY);
+    WORD edit_attr   = static_cast<WORD>(BACKGROUND_GREEN | BACKGROUND_BLUE | FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY);
 
     HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
     CHAR_INFO* dms_buf = new CHAR_INFO[static_cast<std::size_t>(box_w) * static_cast<std::size_t>(box_h)];
 
     int dms_scroll = 0;
     int max_dms_scroll = tc_max(0, display_rows - visible_data_rows);
+    int sel_row = 0;
+    int sel_col = 1; // Mặc định chọn cột Trạng Thái
+
+    bool is_editing_vitri = false;
+    std::wstring edit_w;
+    int edit_cursor = 0;
+    int edit_scroll_x = 0;
+
+    int last_dms_row = -1;
+    int last_dms_col = -1;
+    DWORD last_dms_tick = 0;
+
+    auto ensure_sel_visible = [&]() {
+        if (n_nodes <= 0) return;
+        if (sel_row < 0) sel_row = 0;
+        if (sel_row >= n_nodes) sel_row = n_nodes - 1;
+        if (sel_row < dms_scroll) dms_scroll = sel_row;
+        if (sel_row >= dms_scroll + visible_data_rows)
+        {
+            dms_scroll = sel_row - visible_data_rows + 1;
+        }
+        dms_scroll = tc_min(tc_max(dms_scroll, 0), max_dms_scroll);
+    };
 
     auto put_line = [&](int row_idx, const std::wstring& line, WORD attr) {
         if (row_idx < 0 || row_idx >= box_h) return;
@@ -1886,6 +1922,17 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
             wchar_t ch = (c < static_cast<int>(line.size())) ? line[static_cast<std::size_t>(c)] : L' ';
             ci.Char.UnicodeChar = ch;
             ci.Attributes = (ch == L'+' || ch == L'-' || ch == L'|') ? border_attr : attr;
+        }
+    };
+
+    auto fill_cell_attr = [&](int row_idx, int col_idx, WORD attr) {
+        if (row_idx < 0 || row_idx >= box_h || col_idx < 0 || col_idx > 2) return;
+        std::size_t row_off = static_cast<std::size_t>(row_idx) * static_cast<std::size_t>(box_w);
+        int x1 = bar_x[col_idx] + 1;
+        int x2 = tc_min(bar_x[col_idx + 1], box_w);
+        for (int x = x1; x < x2; ++x)
+        {
+            dms_buf[row_off + static_cast<std::size_t>(x)].Attributes = attr;
         }
     };
 
@@ -1919,6 +1966,47 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
                                        L" | " + tc_fit_wstring(s1, w1) +
                                        L" | " + tc_fit_wstring(s2, w2) + L" |";
                 put_line(r_cur, row_str, text_attr);
+
+                // Tô màu theo trạng thái bản sao
+                WORD st_attr = text_attr;
+                if (nodes[idx]->trangthai == CHO_MUON_DUOC) st_attr = tt_ok_attr;
+                else if (nodes[idx]->trangthai == DA_CO_DOC_GIA_MUON) st_attr = tt_br_attr;
+                else if (nodes[idx]->trangthai == SACH_DA_THANH_LY) st_attr = tt_tl_attr;
+                fill_cell_attr(r_cur, 1, st_attr);
+
+                // Nếu là hàng đang chọn thì tô nổi ô đang focus (hoặc vẽ vùng nhập ô Vị Trí)
+                if (idx == sel_row)
+                {
+                    if (is_editing_vitri && sel_col == 2)
+                    {
+                        int vw = col_w[2];
+                        if (edit_cursor < edit_scroll_x) edit_scroll_x = edit_cursor;
+                        if (edit_cursor >= edit_scroll_x + vw) edit_scroll_x = edit_cursor - vw + 1;
+                        if (edit_scroll_x > 0 && static_cast<int>(edit_w.size()) < edit_scroll_x + vw - 1)
+                        {
+                            edit_scroll_x = tc_max(0, static_cast<int>(edit_w.size()) - vw + 1);
+                        }
+
+                        std::wstring vis;
+                        if (edit_scroll_x < static_cast<int>(edit_w.size()))
+                        {
+                            vis = edit_w.substr(static_cast<std::size_t>(edit_scroll_x), static_cast<std::size_t>(vw));
+                        }
+
+                        std::size_t row_off = static_cast<std::size_t>(r_cur) * static_cast<std::size_t>(box_w);
+                        fill_cell_attr(r_cur, 2, edit_attr);
+                        for (int c = 0; c < vw && col_x[2] + c < bar_x[3]; ++c)
+                        {
+                            CHAR_INFO& ci = dms_buf[row_off + static_cast<std::size_t>(col_x[2] + c)];
+                            ci.Char.UnicodeChar = (c < static_cast<int>(vis.size())) ? vis[static_cast<std::size_t>(c)] : L' ';
+                            ci.Attributes = edit_attr;
+                        }
+                    }
+                    else
+                    {
+                        fill_cell_attr(r_cur, sel_col, sel_attr);
+                    }
+                }
             }
             put_line(r_cur + 1, (k == visible_data_rows - 1) ? border_full : border_cols, border_attr);
             r_cur += 2;
@@ -1926,7 +2014,7 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
 
         if (box_h >= 2)
         {
-            put_line(box_h - 2, L"| " + w_footer + L" |", foot_attr);
+            put_line(box_h - 2, L"| " + (is_editing_vitri ? w_footer_edit : w_footer_nav) + L" |", foot_attr);
             put_line(box_h - 1, border_full, border_attr);
         }
 
@@ -1939,6 +2027,93 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
             static_cast<short>(box_top_y + box_h - 1)
         };
         WriteConsoleOutputW(hOut, dms_buf, buf_size, buf_coord, &write_region);
+
+        // Đặt con trỏ vào đúng ô đang chọn / vị trí đang gõ
+        if (n_nodes > 0 && sel_row >= dms_scroll && sel_row < dms_scroll + visible_data_rows)
+        {
+            int cy = box_top_y + 5 + (sel_row - dms_scroll) * 2;
+            int cx = box_left_x + col_x[sel_col];
+            if (is_editing_vitri && sel_col == 2)
+            {
+                cx = box_left_x + col_x[2] + (edit_cursor - edit_scroll_x);
+            }
+            if (cx >= box_left_x && cx < box_left_x + box_w && cx < buf_w &&
+                cy >= box_top_y && cy < box_top_y + box_h && cy < buf_h)
+            {
+                gotoxy(cx, cy);
+                set_cursor_visible(true);
+            }
+        }
+    };
+
+    auto toggle_trang_thai = [&]() {
+        if (n_nodes <= 0 || sel_row < 0 || sel_row >= n_nodes) return;
+        ensure_sel_visible();
+        if (nodes[sel_row]->trangthai == CHO_MUON_DUOC)
+        {
+            nodes[sel_row]->trangthai = SACH_DA_THANH_LY;
+            render_dms();
+        }
+        else if (nodes[sel_row]->trangthai == SACH_DA_THANH_LY)
+        {
+            nodes[sel_row]->trangthai = CHO_MUON_DUOC;
+            render_dms();
+        }
+        else
+        {
+            is_dragging_scrollbar = false;
+            MessageBoxW(
+                GetConsoleWindow(),
+                utf8_to_wstring("Sách đang có độc giả mượn, không thể đổi trạng thái!").c_str(),
+                utf8_to_wstring("Thông báo").c_str(),
+                MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+            prev_left_btn_down = false;
+            render_dms();
+        }
+    };
+
+    auto begin_edit_vitri = [&]() {
+        if (n_nodes <= 0 || sel_row < 0 || sel_row >= n_nodes) return;
+        ensure_sel_visible();
+        sel_col = 2;
+        edit_w.clear();
+        std::wstring raw_w = utf8_to_wstring(nodes[sel_row]->vitri);
+        for (std::size_t i = 0; i < raw_w.size(); ++i)
+        {
+            if (raw_w[i] == L'\r') continue;
+            edit_w.push_back(raw_w[i] == L'\n' ? L' ' : raw_w[i]);
+        }
+        edit_cursor = static_cast<int>(edit_w.size());
+        edit_scroll_x = 0;
+        is_editing_vitri = true;
+        render_dms();
+    };
+
+    auto commit_edit_vitri = [&]() {
+        if (n_nodes > 0 && sel_row >= 0 && sel_row < n_nodes)
+        {
+            std::string final_utf8 = wstring_to_utf8(edit_w);
+            if (final_utf8.find_first_not_of(" \t\r\n") == std::string::npos)
+            {
+                nodes[sel_row]->vitri = "";
+            }
+            else
+            {
+                nodes[sel_row]->vitri = final_utf8;
+            }
+        }
+        is_editing_vitri = false;
+    };
+
+    auto warn_readonly_masach = [&]() {
+        is_dragging_scrollbar = false;
+        MessageBoxW(
+            GetConsoleWindow(),
+            utf8_to_wstring("Cấm sửa Mã Sách!").c_str(),
+            utf8_to_wstring("Thông báo").c_str(),
+            MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+        prev_left_btn_down = false;
+        render_dms();
     };
 
     render_dms();
@@ -1946,32 +2121,208 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
     while (true)
     {
         KeyEventData ev = read_input_event();
+
+        if (is_editing_vitri)
+        {
+            if (ev.type == InputEventType::Key)
+            {
+                if (ev.vk_code == VK_RETURN || ev.unicode_char == L'\r' || ev.unicode_char == L'\n')
+                {
+                    commit_edit_vitri();
+                    render_dms();
+                }
+                else if (ev.vk_code == VK_ESCAPE)
+                {
+                    is_editing_vitri = false;
+                    render_dms();
+                }
+                else if (ev.vk_code == VK_BACK || ev.unicode_char == L'\b')
+                {
+                    if (edit_cursor > 0)
+                    {
+                        edit_w.erase(static_cast<std::size_t>(edit_cursor - 1), 1);
+                        --edit_cursor;
+                        render_dms();
+                    }
+                }
+                else if (ev.vk_code == VK_DELETE)
+                {
+                    if (edit_cursor < static_cast<int>(edit_w.size()))
+                    {
+                        edit_w.erase(static_cast<std::size_t>(edit_cursor), 1);
+                        render_dms();
+                    }
+                }
+                else if (ev.vk_code == VK_LEFT)
+                {
+                    if (edit_cursor > 0)
+                    {
+                        --edit_cursor;
+                        render_dms();
+                    }
+                }
+                else if (ev.vk_code == VK_RIGHT)
+                {
+                    if (edit_cursor < static_cast<int>(edit_w.size()))
+                    {
+                        ++edit_cursor;
+                        render_dms();
+                    }
+                }
+                else if (ev.vk_code == VK_HOME)
+                {
+                    edit_cursor = 0;
+                    render_dms();
+                }
+                else if (ev.vk_code == VK_END)
+                {
+                    edit_cursor = static_cast<int>(edit_w.size());
+                    render_dms();
+                }
+                else if (!ev.ctrl_pressed && ev.unicode_char >= 32 && ev.unicode_char != 127)
+                {
+                    edit_w.insert(static_cast<std::size_t>(edit_cursor), 1, ev.unicode_char);
+                    ++edit_cursor;
+                    render_dms();
+                }
+            }
+            else if (ev.type == InputEventType::MouseLeftDown)
+            {
+                int rel_x = ev.mouse_x - box_left_x;
+                int rel_y = ev.mouse_y - box_top_y;
+                int editing_rel_y = 5 + (sel_row - dms_scroll) * 2;
+                bool inside_same_cell = (rel_y == editing_rel_y && rel_x > bar_x[2] && rel_x < bar_x[3]);
+                if (inside_same_cell)
+                {
+                    continue;
+                }
+
+                // Click ra ngoài ô Vị Trí đang nhập -> lưu lại giống Enter
+                commit_edit_vitri();
+
+                // Nếu click trúng ô dữ liệu khác trong khung DMS thì chuyển focus sang ô đó
+                if (rel_x >= 0 && rel_x < box_w && rel_y >= 5 &&
+                    rel_y < 5 + visible_data_rows * 2 && ((rel_y - 5) % 2 == 0))
+                {
+                    int hit_r = dms_scroll + (rel_y - 5) / 2;
+                    int hit_c = -1;
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        if (rel_x > bar_x[c] && rel_x < bar_x[c + 1])
+                        {
+                            hit_c = c;
+                            break;
+                        }
+                    }
+                    if (hit_r >= 0 && hit_r < n_nodes && hit_c >= 0)
+                    {
+                        sel_row = hit_r;
+                        sel_col = hit_c;
+                        last_dms_row = hit_r;
+                        last_dms_col = hit_c;
+                        last_dms_tick = GetTickCount();
+                    }
+                }
+                render_dms();
+            }
+            else if (ev.type == InputEventType::Resize)
+            {
+                commit_edit_vitri();
+                break;
+            }
+            continue;
+        }
+
         if (ev.type == InputEventType::Key)
         {
-            if (ev.vk_code == VK_ESCAPE || ev.vk_code == VK_RETURN ||
-                ev.unicode_char == L'\r' || ev.unicode_char == L'\n')
+            if (ev.vk_code == VK_ESCAPE)
             {
                 break;
             }
-            if (ev.vk_code == VK_UP && dms_scroll > 0)
+            if (n_nodes <= 0) continue;
+
+            if (ev.vk_code == VK_UP)
             {
-                --dms_scroll;
-                render_dms();
+                last_dms_row = -1;
+                last_dms_col = -1;
+                if (sel_row > 0)
+                {
+                    --sel_row;
+                    ensure_sel_visible();
+                    render_dms();
+                }
             }
-            else if (ev.vk_code == VK_DOWN && dms_scroll < max_dms_scroll)
+            else if (ev.vk_code == VK_DOWN)
             {
-                ++dms_scroll;
-                render_dms();
+                last_dms_row = -1;
+                last_dms_col = -1;
+                if (sel_row < n_nodes - 1)
+                {
+                    ++sel_row;
+                    ensure_sel_visible();
+                    render_dms();
+                }
+            }
+            else if (ev.vk_code == VK_LEFT)
+            {
+                last_dms_row = -1;
+                last_dms_col = -1;
+                if (sel_col > 0)
+                {
+                    --sel_col;
+                    render_dms();
+                }
+            }
+            else if (ev.vk_code == VK_RIGHT)
+            {
+                last_dms_row = -1;
+                last_dms_col = -1;
+                if (sel_col < 2)
+                {
+                    ++sel_col;
+                    render_dms();
+                }
             }
             else if (ev.vk_code == VK_PRIOR)
             {
-                dms_scroll = tc_max(0, dms_scroll - visible_data_rows);
+                last_dms_row = -1;
+                last_dms_col = -1;
+                sel_row = tc_max(0, sel_row - visible_data_rows);
+                ensure_sel_visible();
                 render_dms();
             }
             else if (ev.vk_code == VK_NEXT)
             {
-                dms_scroll = tc_min(max_dms_scroll, dms_scroll + visible_data_rows);
+                last_dms_row = -1;
+                last_dms_col = -1;
+                sel_row = tc_min(n_nodes - 1, sel_row + visible_data_rows);
+                ensure_sel_visible();
                 render_dms();
+            }
+            else
+            {
+                bool is_enter = (ev.vk_code == VK_RETURN || ev.unicode_char == L'\r' || ev.unicode_char == L'\n');
+                bool is_back  = (ev.vk_code == VK_BACK || ev.unicode_char == L'\b');
+                bool is_space = (ev.vk_code == VK_SPACE || ev.unicode_char == L' ');
+
+                if (sel_col == 0 && (is_enter || is_back))
+                {
+                    last_dms_row = -1;
+                    last_dms_col = -1;
+                    warn_readonly_masach();
+                }
+                else if (sel_col == 1 && (is_enter || is_space))
+                {
+                    last_dms_row = -1;
+                    last_dms_col = -1;
+                    toggle_trang_thai();
+                }
+                else if (sel_col == 2 && (is_enter || is_back))
+                {
+                    last_dms_row = -1;
+                    last_dms_col = -1;
+                    begin_edit_vitri();
+                }
             }
         }
         else if (ev.type == InputEventType::MouseWheel)
@@ -1991,6 +2342,60 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
             {
                 break;
             }
+
+            if (n_nodes <= 0) continue;
+
+            int rel_x = ev.mouse_x - box_left_x;
+            int rel_y = ev.mouse_y - box_top_y;
+
+            if (rel_y >= 5 && rel_y < 5 + visible_data_rows * 2 && ((rel_y - 5) % 2 == 0))
+            {
+                int hit_r = dms_scroll + (rel_y - 5) / 2;
+                int hit_c = -1;
+                for (int c = 0; c < 3; ++c)
+                {
+                    if (rel_x > bar_x[c] && rel_x < bar_x[c + 1])
+                    {
+                        hit_c = c;
+                        break;
+                    }
+                }
+
+                if (hit_r >= 0 && hit_r < n_nodes && hit_c >= 0)
+                {
+                    DWORD now = GetTickCount();
+                    bool was_selected = (sel_row == hit_r && sel_col == hit_c);
+                    bool is_same_last = (last_dms_row == hit_r && last_dms_col == hit_c);
+                    bool is_dbl_click = ev.is_double_click ||
+                                        (is_same_last && (now - last_dms_tick) <= GetDoubleClickTime());
+
+                    sel_row = hit_r;
+                    sel_col = hit_c;
+
+                    if (was_selected && is_dbl_click)
+                    {
+                        last_dms_row = -1;
+                        last_dms_col = -1;
+                        if (hit_c == 0)
+                            warn_readonly_masach();
+                        else if (hit_c == 1)
+                            toggle_trang_thai();
+                        else if (hit_c == 2)
+                            begin_edit_vitri();
+                    }
+                    else
+                    {
+                        last_dms_row = hit_r;
+                        last_dms_col = hit_c;
+                        last_dms_tick = now;
+                        render_dms();
+                    }
+                }
+            }
+        }
+        else if (ev.type == InputEventType::Resize)
+        {
+            break;
         }
     }
 
@@ -1998,7 +2403,6 @@ inline void TableController::show_dms_table(table_Dau_Sach& tb)
     delete[] nodes;
     focus_current_cell(tb, true);
 }
-
 inline bool TableController::show_category_dropdown(table_Dau_Sach& tb, TableAction& out_action)
 {
     focus_current_cell(tb, false);
