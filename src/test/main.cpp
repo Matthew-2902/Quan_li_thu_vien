@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include <windows.h>
+#include <fstream>
 #include <iostream>
 struct table_Dau_Sach;
 #include "../../include/DauSach/DauSach.h"
@@ -11,6 +12,167 @@ using namespace std;
 
 Danh_Sach_Dau_Sach Top10;
 Danh_Sach_Dau_Sach GroupByCategory;
+
+// Struct trung gian dạng mảng tĩnh để ghi/đọc thẳng 1 phát với Dau_Sach.bin
+struct Dau_Sach_Bin
+{
+    char ISBN[32];
+    char Ten_Sach[150];
+    char Tac_Gia[100];
+    char The_Loai[64];
+    char Ma_Sach_coban[64];
+    int So_Trang;
+    int Nam_Xuat_Ban;
+    int soluong;
+    int soluongmuon;
+    int so_ban_sao; // Số node thực tế trong dms để ánh xạ 1-1 sang Danh_Muc_Sach.bin
+};
+
+// Struct trung gian để ghi/đọc thẳng từng bản sao với Danh_Muc_Sach.bin
+struct NodeDMS_Bin
+{
+    char Ma_Sach[64];
+    int trangthai;
+    char vitri[100];
+};
+
+bool file_Dau_Sach_save(Danh_Sach_Dau_Sach& dsds)
+{
+    ofstream fout_ds("../../data/Dau_Sach.bin", ios::binary | ios::trunc);
+    ofstream fout_dms("../../data/Danh_Muc_Sach.bin", ios::binary | ios::trunc);
+    if (!fout_ds.is_open() || !fout_dms.is_open()) return false;
+
+    auto copy_to_buf = [](char* dst, size_t cap, const string& src) {
+        size_t len = (src.size() < cap - 1) ? src.size() : (cap - 1);
+        for (size_t i = 0; i < len; i++) dst[i] = src[i];
+        dst[len] = '\0';
+    };
+
+    for (int i = 0; i < dsds.n; i++)
+    {
+        Dau_Sach* ds = dsds.node[i];
+        if (ds == nullptr) continue;
+
+        int so_ban_sao = ds->dms.get_soluong_detienkhiluu();
+
+        Dau_Sach_Bin ds_rec{};
+        copy_to_buf(ds_rec.ISBN, sizeof(ds_rec.ISBN), ds->ISBN);
+        copy_to_buf(ds_rec.Ten_Sach, sizeof(ds_rec.Ten_Sach), ds->Ten_Sach);
+        copy_to_buf(ds_rec.Tac_Gia, sizeof(ds_rec.Tac_Gia), ds->Tac_Gia);
+        copy_to_buf(ds_rec.The_Loai, sizeof(ds_rec.The_Loai), ds->The_Loai);
+        copy_to_buf(ds_rec.Ma_Sach_coban, sizeof(ds_rec.Ma_Sach_coban), ds->Ma_Sach_coban);
+        ds_rec.So_Trang     = ds->So_Trang;
+        ds_rec.Nam_Xuat_Ban = ds->Nam_Xuat_Ban;
+        ds_rec.soluong      = ds->soluong;
+        ds_rec.soluongmuon  = ds->soluongmuon;
+        ds_rec.so_ban_sao   = so_ban_sao;
+
+        fout_ds.write(reinterpret_cast<const char*>(&ds_rec), sizeof(Dau_Sach_Bin));
+
+        // Đảo ngược khi ghi để Danh_Muc_Sach.bin lưu xuôi (00, 01, 02...), lúc đọc gọi dms.push() giữ nguyên thứ tự
+        if (so_ban_sao > 0)
+        {
+            nodedms** arr = new nodedms*[so_ban_sao];
+            int k = 0;
+            for (nodedms* p = ds->dms.head; p != nullptr && k < so_ban_sao; p = p->next)
+            {
+                arr[k++] = p;
+            }
+            for (int j = k - 1; j >= 0; j--)
+            {
+                NodeDMS_Bin dms_rec{};
+                copy_to_buf(dms_rec.Ma_Sach, sizeof(dms_rec.Ma_Sach), arr[j]->Ma_Sach);
+                dms_rec.trangthai = static_cast<int>(arr[j]->trangthai);
+                copy_to_buf(dms_rec.vitri, sizeof(dms_rec.vitri), arr[j]->vitri);
+
+                fout_dms.write(reinterpret_cast<const char*>(&dms_rec), sizeof(NodeDMS_Bin));
+            }
+            delete[] arr;
+        }
+    }
+
+    bool ok = fout_ds.good() && fout_dms.good();
+    fout_ds.close();
+    fout_dms.close();
+    return ok;
+}
+
+bool file_Dau_Sach_input(Danh_Sach_Dau_Sach& dsds)
+{
+    ifstream fin_ds("../../data/Dau_Sach.bin", ios::binary);
+    ifstream fin_dms("../../data/Danh_Muc_Sach.bin", ios::binary);
+
+    // Dọn sạch dữ liệu cũ trước khi nạp từ file
+    for (int i = 0; i < dsds.n; i++)
+    {
+        delete dsds.node[i];
+        dsds.node[i] = nullptr;
+    }
+    dsds.n = 0;
+    while (dsds.theloai.head != nullptr) dsds.theloai.pop();
+
+    // Không tìm thấy file -> nạp sách khởi tạo rồi tự tạo luôn 2 file .bin
+    if (!fin_ds.is_open() || !fin_dms.is_open())
+    {
+        fin_ds.close();
+        fin_dms.close();
+
+        dsds.push("007", "Kẻ khởi tạo", "Matthew Method", "fantaci", 0, 0, 1);
+        return file_Dau_Sach_save(dsds);
+    }
+
+    Dau_Sach_Bin ds_rec{};
+    while (dsds.n < MAX_DAUSACH &&
+           fin_ds.read(reinterpret_cast<char*>(&ds_rec), sizeof(Dau_Sach_Bin)))
+    {
+        ds_rec.ISBN[sizeof(ds_rec.ISBN) - 1] = '\0';
+        ds_rec.Ten_Sach[sizeof(ds_rec.Ten_Sach) - 1] = '\0';
+        ds_rec.Tac_Gia[sizeof(ds_rec.Tac_Gia) - 1] = '\0';
+        ds_rec.The_Loai[sizeof(ds_rec.The_Loai) - 1] = '\0';
+        ds_rec.Ma_Sach_coban[sizeof(ds_rec.Ma_Sach_coban) - 1] = '\0';
+
+        // Truyền soluong = 0 để dms trống, sau đó gán lại đầy đủ thông số gốc
+        Dau_Sach* ds = new Dau_Sach(
+            ds_rec.ISBN, ds_rec.Ten_Sach, ds_rec.Tac_Gia, ds_rec.The_Loai,
+            ds_rec.So_Trang, ds_rec.Nam_Xuat_Ban, 0);
+        ds->Ma_Sach_coban = ds_rec.Ma_Sach_coban;
+        ds->soluong       = ds_rec.soluong;
+        ds->soluongmuon   = ds_rec.soluongmuon;
+
+        dsds.theloai.push(ds->The_Loai);
+        dsds.node[dsds.n++] = ds;
+
+        // Đọc đúng so_ban_sao bản ghi tương ứng từ Danh_Muc_Sach.bin
+        for (int j = 0; j < ds_rec.so_ban_sao; j++)
+        {
+            NodeDMS_Bin dms_rec{};
+            if (!fin_dms.read(reinterpret_cast<char*>(&dms_rec), sizeof(NodeDMS_Bin)))
+                break;
+
+            dms_rec.Ma_Sach[sizeof(dms_rec.Ma_Sach) - 1] = '\0';
+            dms_rec.vitri[sizeof(dms_rec.vitri) - 1] = '\0';
+
+            TrangThai tt = CHO_MUON_DUOC;
+            if (dms_rec.trangthai == DA_CO_DOC_GIA_MUON) tt = DA_CO_DOC_GIA_MUON;
+            else if (dms_rec.trangthai == SACH_DA_THANH_LY) tt = SACH_DA_THANH_LY;
+
+            ds->dms.push(dms_rec.Ma_Sach, tt, dms_rec.vitri);
+        }
+    }
+
+    fin_ds.close();
+    fin_dms.close();
+
+    // Phòng trường hợp 2 file có tồn tại nhưng bị rỗng (0 đầu sách)
+    if (dsds.n == 0)
+    {
+        dsds.push("007", "Kẻ khởi tạo", "Matthew Method", "fantaci", 0, 0, 1);
+        return file_Dau_Sach_save(dsds);
+    }
+
+    dsds.sort();
+    return true;
+}
 
     #pragma region ham phu
     // Chuẩn hóa chuỗi (xóa khoảng trắng đầu/cuối, gộp nhiều dấu cách thành 1 - an toàn cho UTF-8)
@@ -397,33 +559,34 @@ void Danh_Sach_Dau_Sach::GroupByCategory_to_table(table_Dau_Sach& tBGC)
 void Man_Hinh_QuanLyDauSach()
 {
     // nhét dữ liệu vào để thao tác.
-    #pragma region Du lieu test dau sach
-    Dau_Sach_Thu_Vien.push("BN12","Harry peter junior","Mathew","goro",25,2026,4);
-    Dau_Sach_Thu_Vien.push("BN13","Shadow of the Moon","Liam Carter","Fantasy",320,2021,5);
-    Dau_Sach_Thu_Vien.push("BN14","Clean Code Basics","Robert Martin","Tech",410,2019,3);
-    Dau_Sach_Thu_Vien.push("BN15","Cyber Horizon","Elena Ross","Sci-Fi",280,2024,6);
-    Dau_Sach_Thu_Vien.push("BN16","Silent Harbor","Arthur Doyle","Mystery",250,2018,2);
-    Dau_Sach_Thu_Vien.push("BN17","Crimson Alley","Mathew","goro",195,2025,4);
-    Dau_Sach_Thu_Vien.push("BN18","Dragon Keep","Noah Evans","Fantasy",480,2020,7);
-    Dau_Sach_Thu_Vien.push("BN19","Data Structures 101","Bjarne Stone","Tech",350,2022,8);
-    Dau_Sach_Thu_Vien.push("BN20","Mars Colony","Isaac Cole","Sci-Fi",390,2023,5);
-    Dau_Sach_Thu_Vien.push("BN21","The Last Clue","Agatha Lynn","Mystery",210,2017,3);
-    Dau_Sach_Thu_Vien.push("BN22","Midnight Train","Kenji Sato","goro",160,2026,2);
-    Dau_Sach_Thu_Vien.push("BN23","Silver Blade","Lucas Ward","Fantasy",295,2016,4);
-    Dau_Sach_Thu_Vien.push("BN24","Modern Cpp Guide","Scott Brooks","Tech",520,2025,6);
-    Dau_Sach_Thu_Vien.push("BN25","Quantum Drift","Maya Lin","Sci-Fi",310,2024,3);
-    Dau_Sach_Thu_Vien.push("BN26","Broken Alibi","David Hall","Mystery",275,2021,5);
-    Dau_Sach_Thu_Vien.push("BN27","Dark Woods","Mathew","goro",180,2023,6);
-    Dau_Sach_Thu_Vien.push("BN28","Frost Kingdom","Olivia Reed","Fantasy",440,2022,4);
-    Dau_Sach_Thu_Vien.push("BN29","Algorithm Handbook","Thomas Hayes","Tech",600,2020,5);
-    Dau_Sach_Thu_Vien.push("BN30","Starlight Echo","Clara Vega","Sci-Fi",335,2026,7);
-    Dau_Sach_Thu_Vien.push("BN31","Vanished Witness","Henry Forde","Mystery",260,2019,2);
-    Dau_Sach_Thu_Vien.push("BN32","Neon Rain","Hana Park","goro",220,2025,3);
+       #pragma region Du lieu test dau sach
+    // Dau_Sach_Thu_Vien.push("BN12","Harry peter junior","Mathew","goro",25,2026,4);
+    // Dau_Sach_Thu_Vien.push("BN13","Shadow of the Moon","Liam Carter","Fantasy",320,2021,5);
+    // Dau_Sach_Thu_Vien.push("BN14","Clean Code Basics","Robert Martin","Tech",410,2019,3);
+    // Dau_Sach_Thu_Vien.push("BN15","Cyber Horizon","Elena Ross","Sci-Fi",280,2024,6);
+    // Dau_Sach_Thu_Vien.push("BN16","Silent Harbor","Arthur Doyle","Mystery",250,2018,2);
+    // Dau_Sach_Thu_Vien.push("BN17","Crimson Alley","Mathew","goro",195,2025,4);
+    // Dau_Sach_Thu_Vien.push("BN18","Dragon Keep","Noah Evans","Fantasy",480,2020,7);
+    // Dau_Sach_Thu_Vien.push("BN19","Data Structures 101","Bjarne Stone","Tech",350,2022,8);
+    // Dau_Sach_Thu_Vien.push("BN20","Mars Colony","Isaac Cole","Sci-Fi",390,2023,5);
+    // Dau_Sach_Thu_Vien.push("BN21","The Last Clue","Agatha Lynn","Mystery",210,2017,3);
+    // Dau_Sach_Thu_Vien.push("BN22","Midnight Train","Kenji Sato","goro",160,2026,2);
+    // Dau_Sach_Thu_Vien.push("BN23","Silver Blade","Lucas Ward","Fantasy",295,2016,4);
+    // Dau_Sach_Thu_Vien.push("BN24","Modern Cpp Guide","Scott Brooks","Tech",520,2025,6);
+    // Dau_Sach_Thu_Vien.push("BN25","Quantum Drift","Maya Lin","Sci-Fi",310,2024,3);
+    // Dau_Sach_Thu_Vien.push("BN26","Broken Alibi","David Hall","Mystery",275,2021,5);
+    // Dau_Sach_Thu_Vien.push("BN27","Dark Woods","Mathew","goro",180,2023,6);
+    // Dau_Sach_Thu_Vien.push("BN28","Frost Kingdom","Olivia Reed","Fantasy",440,2022,4);
+    // Dau_Sach_Thu_Vien.push("BN29","Algorithm Handbook","Thomas Hayes","Tech",600,2020,5);
+    // Dau_Sach_Thu_Vien.push("BN30","Starlight Echo","Clara Vega","Sci-Fi",335,2026,7);
+    // Dau_Sach_Thu_Vien.push("BN31","Vanished Witness","Henry Forde","Mystery",260,2019,2);
+    // Dau_Sach_Thu_Vien.push("BN32","Neon Rain","Hana Park","goro",220,2025,3);
     #pragma endregion
     // lấy dữ liệu từ file
-
+    file_Dau_Sach_input(Dau_Sach_Thu_Vien);
     // Kiểm soát table và Dau_Sach.
     table_Dau_Sach tDS;
+
     Dau_Sach_Thu_Vien.push_DSDS_to_table(tDS);
 
   
@@ -569,6 +732,7 @@ void Man_Hinh_QuanLyDauSach()
     }
     
 // đưa dữ liệu vào file để lưu.
+    file_Dau_Sach_save(Dau_Sach_Thu_Vien);
 }
 // đưa tDS vào trong cho table_controller.
 // tDS được lưu xuống khi table_controller xác nhận,
