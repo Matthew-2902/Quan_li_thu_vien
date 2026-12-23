@@ -64,8 +64,8 @@ int main() {
         add_row({"DG037", "Nguyễn Thị KK", "Nữ", "Hoạt động"}).
         add_row({"DG038", "Trần Văn LL", "Nam", "Hoạt động"}).
         add_row({"DG039", "Lê Thị MM", "Nữ", "Hoạt động"}).
-        add_row({"DG040", "Phạm Thị NN", "Nữ", "Hoạt động"});
-
+        add_row({"DG040", "Phạm Thị NN", "Nữ", "Hoạt động"}).
+        add_row({"DG050","Thử Nghiệm"});
 
     for(int i=0;i<4;i++)
     {

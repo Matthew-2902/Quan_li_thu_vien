@@ -23,8 +23,7 @@ struct Muon_Tra
     Muon_Tra* next = nullptr;
 
     Muon_Tra(std::string Ma_Sach, date Ngay_Muon, date Ngay_Tra = {0, 0, 0},
-             Trang_Thai_Muon_Tra Trang_Thai = Trang_Thai_Muon_Tra::DANG_MUON);
-    Muon_Tra* get_next();          
+             Trang_Thai_Muon_Tra Trang_Thai = Trang_Thai_Muon_Tra::DANG_MUON);     
 };
 
 struct Danh_Sach_Muon_Tra
@@ -35,16 +34,18 @@ struct Danh_Sach_Muon_Tra
 
     ~Danh_Sach_Muon_Tra();
 
-    Muon_Tra* get_head();
-    Muon_Tra* find(std::string Ma_Sach);
-    Muon_Tra* find_dang_muon(std::string Ma_Sach);
     bool push(std::string Ma_Sach, date Ngay_Muon); // Dùng khi độc giả mượn sách mới (có check Max_Borrowed)
     void push_from_file(std::string Ma_Sach, date Ngay_Muon, date Ngay_Tra,
                         Trang_Thai_Muon_Tra tt);    // Dùng khi nạp lịch sử từ file .bin
-    bool change_trangthai(Muon_Tra* mt, Trang_Thai_Muon_Tra tt, date Ngay_Tra = {0, 0, 0});
+    
+    bool change_trangthai(std::string Ma_Sach, Trang_Thai_Muon_Tra tt, date ngay);
+    bool Muon_Sach(std::string Ma_Sach,date Ngay_Muon);
+    bool Tra_Sach(std::string Ma_Sach,date Ngay_Tra);
+    bool Mat_Sach(std::string Ma_Sach);
+    bool Co_Sach_Qua_Han(date today);
+    bool Co_Sach_Bi_Mat();
     int get_currently_borrowed();
     int get_soluong_detienkhiluu() { return soluong_detienkhiluu; }
 };
 // vd: dsmt m;
-// for(Muon_Tra* p=m.get_head();p!=nullptr;p->get_next())
 #include "MuonTra_impl.h"

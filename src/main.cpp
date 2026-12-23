@@ -750,10 +750,17 @@ void Man_Hinh_QuanLyDauSach()
 //{
 //    
 //}
+void pressF11() {
+    // Nhấn phím F11 xuống
+    keybd_event(VK_F11, 0, 0, 0);
+    // Thả phím F11 ra
+    keybd_event(VK_F11, 0, KEYEVENTF_KEYUP, 0);
+}
 int main()
 {
     // Thiết lập bảng mã UTF-8 cho đầu vào và đầu ra
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
+    pressF11();
     Man_Hinh_QuanLyDauSach();
 }
